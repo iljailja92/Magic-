@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Magic AI</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        html, body { position: fixed; inset: 0; width: 100%; height: 100%; background-color: #121212; color: #ffffff; display: flex; flex-direction: column; overflow: hidden; }
+        header { padding: 14px 16px; border-bottom: 1px solid #2a2a2a; display: flex; justify-content: space-between; align-items: center; flex-shrink: 0; }
+        .logo { font-size: 22px; font-weight: 800; background: linear-gradient(90deg, #a855f7, #ec4899, #3b82f6); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .clear-btn { background: none; border: 1px solid #333; color: #aaa; padding: 6px 12px; border-radius: 15px; font-size: 12px; cursor: pointer; }
+        #chat-container { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+        .welcome { text-align: center; margin: auto; color: #888; padding: 0 20px; }
+        .welcome h1 { font-size: 36px; margin-bottom: 10px; background: linear-gradient(90deg, #a855f7, #ec4899, #3b82f6); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .msg { max-width: 85%; padding: 12px 16px; border-radius: 18px; line-height: 1.5; font-size: 15px; word-wrap: break-word; white-space: pre-wrap; }
+        .user-msg { background: #2b2b36; color: #fff; align-self: flex-end; border-bottom-right-radius: 4px; }
+        .ai-msg { background: #1e1e24; color: #e5e5e5; align-self: flex-start; border-bottom-left-radius: 4px; border: 1px solid #2e2e38; }
+        .input-area { padding: 10px 12px; background: #18181c; border-top: 1px solid #2a2a2a; display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
+        input { flex: 1; min-width: 0; background: #26262c; border: none; padding: 12px 16px; border-radius: 24px; color: #fff; font-size: 16px; outline: none; }
+        button.icon-btn { width: 44px; height: 44px; border-radius: 50%; border: none; background: #26262c; color: #fff; font-size: 18px; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
+        button.send-btn { background: linear-gradient(135deg, #a855f7, #3b82f6); }
+        .recording { background: #ef4444 !important; animation: pulse 1.2s infinite; }
+        @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.08); } 100% { transform: scale(1); } }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="logo">✦ Magic</div>
+    <button class="clear-btn" onclick="clearChat()">Очистить</button>
+</header>
+
+<div id="chat-container">
+    <div class="welcome" id="welcome-screen">
+        <h1>Magic</h1>
+        <p>Спросите меня о чем угодно...</p>
+    </div>
+</div>
+
+<div class="input-area">
+    <button class="icon-btn" id="mic-btn" onclick="startVoice()">🎤</button>
+    <input type="text" id="prompt-input" placeholder="Введите запрос..." onkeypress="if(event.key==='Enter') sendMessage()">
+    <button class="icon-btn send-btn" onclick="sendMessage()">➤</button>
+</div>
+
+<script>
+    const GITHUB_TOKEN = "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";
+    const chat = document.getElementById('chat-container');
+    const input = document.getElementById('prompt-input');
+    const welcome = document.getElementById('welcome-screen');
+    let history = [{ role: "system", content: "Ты умный ИИ-помощник в приложении Magic. Отвечай четко, дружелюбно и на русском языке." }];
+
+    function addMessage(text, isUser) {
+        if (welcome) welcome.style.display = 'none';
+        const div = document.createElement('div');
+        div.className = 'msg ' + (isUser ? 'user-msg' : 'ai-msg');
+        div.innerText = text;
+        chat.appendChild(div);
+        chat.scrollTop = chat.scrollHeight;
+        return div;
+    }
+
+    async function sendMessage() {
+        const text = input.value.trim();
+        if (!text) return;
+
+        input.value = '';
+        addMessage(text, true);
+        history.push({ role: "user", content: text });
+
+        const loadingMsg = addMessage("Думаю...", false);
+        const domain = "models.github" + ".ai";
+        const endpoint = "https://" + domain + "/inference/chat/completions";
+
+        try {
+            const response = await fetch(endpoint, {
+                method: 'POST',
+                headers: {
+                    'Authorization': 'Bearer ' + GITHUB_TOKEN,
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    model: 'openai/gpt-4o-mini',
+                    messages: history
+                })
+            });
+
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error ? data.error.message : response.status);
+            
+            const reply = data.choices[0].message.content;
+            loadingMsg.innerText = reply;
+            history.push({ role: "assistant", content: reply });
+        } catch (e) {
+            loadingMsg.innerText = "Ошибка: " + e.message;
+        }
+    }
+
+    function clearChat() {
+        chat.innerHTML = '';
+        history = [history[0]];
+    }
+
+    function startVoice() {
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRecognition) {
+            alert("Используйте микрофон на клавиатуре телефона.");
+            return;
+        }
+        const recognition = new SpeechRecognition();
+        recognition.lang = 'ru-RU';
+        const micBtn = document.getElementById('mic-btn');
+        
+        recognition.onstart = () => micBtn.classList.add('recording');
+        recognition.onend = () => micBtn.classList.remove('recording');
+        recognition.onresult = (event) => {
+            input.value = event.results[0][0].transcript;
+            sendMessage();
+        };
+        recognition.start();
+    }
+</script>
+</body>
+</html>
